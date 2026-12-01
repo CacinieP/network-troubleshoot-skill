@@ -22,7 +22,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: Test Bash installation
         shell: bash
         run: |
@@ -41,7 +43,9 @@ jobs:
   powershell-install:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: Test PowerShell 7 installation
         shell: pwsh
         run: ./scripts/check-install.ps1

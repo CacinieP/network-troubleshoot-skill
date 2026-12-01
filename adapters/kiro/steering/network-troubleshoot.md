@@ -1,52 +1,11 @@
-# Network Troubleshooting Steering Rule
+# Network troubleshooting
 
-When network errors are detected in commands or code, follow this systematic diagnostic workflow.
+Use this workflow when the user reports timeouts, connection or name-resolution failures, proxy or certificate errors, or registry and remote access problems.
 
-## Triggers
+1. **Start with the failing process.** Capture the command, error category, target, and timing from the same machine, shell, container, or remote context. Use the original target and a read-only probe. Set a connection and total deadline. Keep exit status, HTTP status, and proxy CONNECT status separate.
+2. **Keep diagnostics private.** Return redacted summaries. Check whether settings exist without printing values. Do not collect raw environment dumps, command lines, config files, headers, cookies, URLs with credentials, or trace logs in agent output.
+3. **Localize the failure.** Check the resolver the process actually uses and the relevant A/AAAA results. Compare configured proxy paths only when allowed and account for `NO_PROXY`. Check certificate validity, hostname, and the client's trust store. An ICMP failure or a successful request to a different service is weak evidence.
+4. **Match the fix to the client.** Check the actual package registry, Git transport, or Docker context. Keep lockfiles intact. Use the approved CA bundle or repair the certificate chain. Keep TLS verification enabled. Propose the smallest scoped fix and obtain approval before changing settings, installing packages, pulling images, or replaying a state-changing request.
+5. **Verify in the original context.** Repeat a safe equivalent check or the approved original operation. Report the observed result, remaining uncertainty, and any rollback steps.
 
-- Error messages containing: ECONNREFUSED, ECONNRESET, ETIMEDOUT, ENOTFOUND, timeout, connection refused, connection reset, SSL, certificate, proxy, DNS
-- HTTP status codes: 403, 407, 502, 503, 504
-- Failing commands: npm install, pip install, git push/pull, docker pull, curl, wget
-- User mentions: network, connect, timeout, DNS, proxy, VPN, offline
-
-## Classification
-
-| Pattern | Category | Primary Check |
-|---|---|---|
-| ECONNREFUSED, Connection refused | Connectivity | Service running? Port correct? |
-| ECONNRESET, Connection reset | Firewall | Firewall rules, proxy middleware |
-| ETIMEDOUT, Timeout | Routing | Network reachable? |
-| ENOTFOUND, getaddrinfo ENOTFOUND | DNS | DNS server responding? |
-| proxy connection failed | Proxy | Proxy running? Config correct? |
-| CERT_HAS_EXPIRED, UNABLE_TO_VERIFY_LEAF_SIGNATURE | SSL/TLS | Certificate valid? |
-| HTTP 403, 407, 502, 503, 504 | HTTP/Server | Server-side or auth issue |
-
-## Diagnostic Commands
-
-1. **Connectivity**: `ping <host>`, `nc -zv <host> <port>`, `curl -v telnet://<host>:<port>`
-2. **DNS**: `nslookup <host>`, `nslookup <host> 8.8.8.8`, `dig <host>`
-3. **Proxy**: `echo $HTTP_PROXY $HTTPS_PROXY`, `curl -x http://127.0.0.1:7890 https://www.google.com`
-4. **SSL**: `openssl s_client -connect <host>:443 -showcerts </dev/null`
-5. **HTTP**: `curl -vvv -o /dev/null -w "%{http_code}" https://<host>/<path>`
-6. **Package Managers**: `npm config list`, `pip config list`, `git config --list | grep proxy`
-
-## Resolution Matrix
-
-| Finding | Fix |
-|---|---|
-| No internet at all | Check cable/WiFi, restart router |
-| DNS fails, 8.8.8.8 works | Change DNS to 8.8.8.8, flush cache |
-| Proxy port not listening | Start Clash/V2Ray/SSR |
-| Proxy works but target blocked | Switch proxy node/protocol |
-| SSL cert expired | Renew cert; dev: `NODE_TLS_REJECT_UNAUTHORIZED=0` |
-| SSL self-signed | Import CA to trust store |
-| HTTP 407 | Set proxy credentials |
-| HTTP 502/503/504 | Server issue, retry later |
-| npm timeout | `npm config set registry https://registry.npmmirror.com` |
-| pip timeout | `pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple` |
-| git fails | `git config --global http.proxy http://127.0.0.1:7890` |
-| docker pull fails | Set `proxies` in `/etc/docker/daemon.json` or enable TUN mode; use a registry mirror only if your cloud provider documents one |
-
-## Verification
-
-Always re-run the originally failing command after applying a fix.
+See the [Agent Skill and platform guide](https://github.com/CacinieP/network-troubleshoot-skill#readme) for commands and platform-specific details.

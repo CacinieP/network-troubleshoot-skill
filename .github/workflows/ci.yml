@@ -6,27 +6,30 @@ on:
   pull_request:
     branches: [main]
 
-jobs:
-  validate:
-    runs-on: ubuntu-latest
+permissions:
+  contents: read
 
+env:
+  # Keep fixture scripts executable by Bash on Windows.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+
+jobs:
+  bash-install:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
-
-      - name: Validate shell installer syntax
-        run: bash -n install.sh
-
-      - name: Validate PowerShell installer syntax
-        shell: pwsh
-        run: |
-          $script = Get-Content -Raw install.ps1
-          [scriptblock]::Create($script) | Out-Null
-
-      - name: Check adapter/installer parity
+      - name: Test Bash installation
         shell: bash
-        run: bash scripts/check-adapters.sh
-
-      - name: ShellCheck shell scripts
+        run: |
+          bash -n install.sh
+          bash scripts/check-adapters.sh
+      - name: ShellCheck
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           if ! command -v shellcheck >/dev/null 2>&1; then
@@ -35,12 +38,13 @@ jobs:
           fi
           shellcheck install.sh scripts/check-adapters.sh
 
-      - name: Check required adapter files
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f skills/network-troubleshoot/SKILL.md
-          test -f adapters/cursor/network-troubleshoot.mdc
-          test -f adapters/github-copilot/copilot-instructions.md
-          test -f adapters/codex/network-troubleshoot.md
-          test -f adapters/generic/network-troubleshoot.md
+  powershell-install:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test PowerShell 7 installation
+        shell: pwsh
+        run: ./scripts/check-install.ps1
+      - name: Test Windows PowerShell 5.1 installation
+        shell: powershell
+        run: ./scripts/check-install.ps1

@@ -1,168 +1,79 @@
 # Network Troubleshooting Patterns from Coding Agent Interactions
 
-Patterns extracted from 616 coding agent sessions (38 network-related) across Claude Code, KimiCode, Codex, and Cursor.
+These examples come from 616 coding agent sessions, including 38 flagged as network-related. They describe one sample of agent interactions. Use the examples to form hypotheses for a specific failure.
 
-## Data Sources
+## Data sources
 
-| Agent | Sessions | Network-Related |
-|-------|----------|----------------|
-| Claude Code (cc) | 577 | 34 high-relevance |
-| KimiCode (ki) | 25 | 3 |
-| Codex (co) | 11 | 1 |
-| Cursor (cu) | 3 | 0 |
+| Agent | Sessions | Flagged as network-related |
+| --- | --- | --- |
+| Claude Code | 577 | 34 |
+| KimiCode | 25 | 3 |
+| Codex | 11 | 1 |
+| Cursor | 3 | 0 |
 
 ## Pattern 1: Proxy Configuration Cascade
 
-**Observed in**: cc-547, cc-529, cc-248, cc-142
+**Observed in** `cc-547`, `cc-529`, `cc-248`, `cc-142`.
 
-When network requests fail, agents follow a predictable cascade:
-
-1. Check if proxy is running (ping proxy port)
-2. Check environment variables (`HTTP_PROXY`, `HTTPS_PROXY`)
-3. Check tool-specific config (npm/pip/git proxy settings)
-4. Test direct vs proxied connection
-5. Apply China-specific mirror configuration
-
-**Key insight**: In Chinese developer environments, the proxy is often the root cause. Tools don't consistently read system proxy settings.
+Agents checked the proxy listener, environment, and tool-specific settings. Start from the failing process and check which settings it actually uses. If both routes are authorized, compare the same target with and without the application's proxy, and confirm that `NO_PROXY` did not invalidate the comparison. Summarize whether settings are present without printing their values. [curl proxy settings](https://everything.curl.dev/usingcurl/proxies/env.html)
 
 ## Pattern 2: VPN/Proxy App Not Running
 
-**Observed in**: cc-553, cc-517, cc-386, cc-255
+**Observed in** `cc-553`, `cc-517`, `cc-386`, `cc-255`.
 
-Common workflow:
-1. User reports connection failure
-2. Agent checks `curl https://google.com` -> fails
-3. Agent checks `curl -x http://127.0.0.1:7890 https://google.com` -> fails
-4. Agent identifies: Clash/V2Ray not running
-5. Resolution: Start proxy app, verify port is listening
-
-**Key insight**: The proxy application being closed is the #1 cause of network issues in the observed sessions.
+An expected local proxy was unavailable. Check the listener from the failing process's network context and confirm that it speaks the configured protocol. If the proxy app or service is stopped, verify its availability after the authorized restart and then retry the original read-only operation.
 
 ## Pattern 3: DNS Resolution Failures
 
-**Observed in**: cc-546, cc-404, cc-168, cc-309
+**Observed in** `cc-546`, `cc-404`, `cc-168`, `cc-309`.
 
-Pattern flow:
-1. `EAI_AGAIN` or `ENOTFOUND` error
-2. `nslookup <host>` fails
-3. `nslookup <host> 8.8.8.8` works -> ISP DNS issue
-4. `nslookup <host> 8.8.8.8` also fails -> broader network issue
-
-**Key insight**: DNS failures often coincide with proxy issues. When proxy is down, DNS-over-HTTPS stops working too.
+`EAI_AGAIN` or `ENOTFOUND` led to a comparison between resolvers. Compare the failing client's lookup with the configured resolver, and distinguish a missing name, a missing record type, a DNS server failure, and a timeout. When a VPN or proxy is involved, check whether it supplies a scoped resolver or performs the lookup itself. Keep private names on the approved resolver. [systemd-resolved interfaces](https://www.freedesktop.org/software/systemd/man/latest/systemd-resolved.service.html) · [DNS response classes](https://www.rfc-editor.org/rfc/rfc9520.html#section-2)
 
 ## Pattern 4: npm/pip Registry Timeouts
 
-**Observed in**: cc-422, cc-293, cc-242, cc-212
+**Observed in** `cc-422`, `cc-293`, `cc-242`, `cc-212`.
 
-The "npm install hangs" pattern:
-1. `npm install` times out
-2. Agent checks `npm config get registry`
-3. If pointing to default registry.npmjs.org -> switch to mirror
-4. If mirror already set -> check proxy
-5. If proxy is set -> verify proxy is running
+The package install timed out and agents investigated registry and proxy settings. Identify the effective registry for the failing package and scope. Separate basic registry reachability from package availability, authentication, and artifact downloads. Consider a registry change only after confirming a source problem and checking that an approved registry has the expected package and provenance. [npm configuration](https://docs.npmjs.com/cli/v11/using-npm/config/) · [pip configuration](https://pip.pypa.io/en/stable/topics/configuration/)
 
-**Key insight**: Package manager failures are almost always proxy + mirror configuration issues in China.
+## Pattern 5: TLS Certificate Chain Issues
 
-## Pattern 5: SSL Certificate Chain Issues
+**Observed in** `cc-541`, `cc-322`, `cc-206`.
 
-**Observed in**: cc-541, cc-322, cc-206
-
-Pattern:
-1. `UNABLE_TO_VERIFY_LEAF_SIGNATURE` or `ERR_CERT_AUTHORITY_INVALID`
-2. Agent runs `openssl s_client -showcerts`
-3. Identifies missing intermediate CA
-4. Resolution: Update CA bundle or import specific CA
-
-**Key insight**: Corporate proxies often inject their own CA for SSL inspection, which breaks Node.js certificate validation.
+Certificate validation errors led agents to inspect the peer's certificate chain. Verify which peer presented the chain and which trust store the failing client uses. A missing intermediate calls for a server-side fix. A known enterprise TLS inspection CA can be added through the client's supported mechanism after verifying its provenance. Keep TLS verification enabled. [curl certificate verification](https://curl.se/docs/sslcerts.html) · [OpenSSL s_client](https://docs.openssl.org/3.6/man1/openssl-s_client/)
 
 ## Pattern 6: Firewall/Port Blocking
 
-**Observed in**: cc-289, cc-279, cc-228
+**Observed in** `cc-289`, `cc-279`, `cc-228`.
 
-Pattern:
-1. `ECONNREFUSED` for external host
-2. `ping` works but `curl` to specific port fails
-3. Agent tries different port -> works
-4. Conclusion: firewall blocking specific outbound port
-
-**Key insight**: Office/campus networks commonly block non-standard ports. HTTPS (443) almost always works; custom ports may be blocked.
+One port failed while another was reachable. Compare the failing port from the same environment, check the expected service listener, and obtain routing or firewall evidence before assigning a cause. A refusal can also come from a service bound to the wrong interface or an inactive listener.
 
 ## Pattern 7: Git Remote Access Failure
 
-**Observed in**: cc-250, cc-241, cc-143
+**Observed in** `cc-250`, `cc-241`, `cc-143`.
 
-The "can't push to GitHub" pattern:
-1. `git push` fails with `fatal: unable to access`
-2. `git ls-remote` also fails
-3. `curl https://github.com` fails
-4. `curl -x proxy https://github.com` works
-5. Resolution: `git config --global http.proxy`
-
-**Key insight**: Git doesn't use system proxy settings on any platform. Must be configured separately.
+Git reported `unable to access` and curl results differed by network path. Establish whether the remote uses HTTPS or SSH. Check authorized read access to that remote with `git ls-remote` and keep raw output private. For HTTPS, compare the applicable Git config and environment settings before proposing a repository- or URL-scoped proxy change. Authentication, branch policy, or write access can still account for a push failure after a read succeeds. [Git proxy configuration](https://git-scm.com/docs/git-config#Documentation/git-config.txt-httpproxy) · [git ls-remote](https://git-scm.com/docs/git-ls-remote)
 
 ## Pattern 8: Docker Registry Access
 
-**Observed in**: cc-166, cc-154
+**Observed in** `cc-166`, `cc-154`.
 
-Pattern flow:
-1. `docker pull` fails
-2. `docker info | grep -i mirror` shows no mirror
-3. Agent configures `/etc/docker/daemon.json` with China mirror
-4. `sudo systemctl restart docker`
-5. Verify: `docker pull hello-world`
-
-**Key insight**: Docker daemon needs separate proxy/mirror configuration from the shell environment.
-
-**Update (2024+)**: the public China registry mirrors used in these sessions were shut down or restricted to provider intranets in 2024. Current guidance is proxy-based pulling (`proxies` in `daemon.json`) or TUN mode; see `skills/network-troubleshoot/SKILL.md`.
+Image pulls failed from the selected daemon. Identify whether the failing request runs in Docker Desktop, a local or remote Engine, or a separate builder. Check proxy and CA settings in the process that actually reaches the registry. Historical mirror configurations are snapshots of those sessions. Verify current availability, provenance, and authorization before using a mirror. Restarting the daemon may interrupt running workloads, and pulling an image changes local cache state. [Docker Engine daemon proxy](https://docs.docker.com/engine/daemon/proxy/) · [Docker Desktop proxy settings](https://docs.docker.com/desktop/settings-and-maintenance/settings/#proxies)
 
 ## Pattern 9: Proxy Layer Mismatch (Application Internal)
 
-**Observed in**: Antigravity (Google Gemini IDE) troubleshooting, 2026-06-04
+**Observed in** a Google Antigravity troubleshooting session on 2026-06-04.
 
-Pattern flow:
-1. Application login/UI works fine (uses Chromium/system proxy)
-2. Application backend/API calls fail (Go binary doesn't use system proxy)
-3. Error logs show `context deadline exceeded` and `dial tcp [IPv6]:443: connectex: A connection attempt failed`
-4. Setting HTTP_PROXY env vars in shell doesn't help — Electron spawns child process that doesn't inherit env vars from the bash parent
-5. Even setting user-level env vars and restarting doesn't help for gRPC connections — Go's gRPC library bypasses HTTP_PROXY
-6. `--proxy-server` Electron flag only affects Chromium renderer, not spawned child processes
-7. Final resolution: Enable TUN mode in Karing proxy app → virtual NIC routes ALL traffic at IP layer
+The UI and sign-in worked while backend API calls failed, with `context deadline exceeded` and an IPv6 connect error in the logs. Process environment and Chromium proxy changes did not resolve the reported case. Using the configured TUN path resolved it in that environment. Treat these signals as a reason to compare the UI and backend paths. They also occur with routing, connectivity, and TLS failures.
 
-**Key insight**: Multi-process applications (Electron + native backend) can have different proxy coverage per component. The ONLY universal solution is TUN mode. Env vars and `--proxy-server` flags are partial solutions that only cover specific layers.
+| Layer | What to verify |
+| --- | --- |
+| OS or app proxy | Which process reads this configuration and which URLs it applies to |
+| Process environment | Which settings the failing process inherited, which schemes it supports, and what its bypass list matches |
+| gRPC | Client implementation, channel options, and whether it supports HTTP CONNECT through the configured proxy |
+| TUN | Matched routes, address-family coverage, DNS behavior, and exclusions |
 
-**Diagnostic heuristics**:
-- If app login works but features don't → proxy layer mismatch
-- If error shows `dial tcp [IPv6]:443: connectex:` → direct connection blocked (no proxy for this component)
-- If error shows `Post "https://...": context deadline exceeded` → HTTP/gRPC not going through proxy
-- If `EOF` on HTTPS → proxy interference at TLS layer
-- If `Auth succeeded` but `Failed to poll FetchAvailableModels` → OAuth token obtained via system proxy, API calls bypassing proxy
-
-**Proxy layer coverage hierarchy** (ordered by completeness):
-
-| Layer | Coverage | Limitation |
-|-------|----------|------------|
-| System proxy (WinINET) | Chromium, .NET, IE/Edge | Go/Rust binaries, Python, Node.js without env vars |
-| HTTP_PROXY env vars | curl, Go net/http, Python urllib, Node.js | Electron children, gRPC, apps ignoring env vars |
-| Electron --proxy-server | Chromium renderer only | All child processes excluded |
-| TUN mode (virtual NIC) | Everything | Requires admin + compatible proxy app |
+Start with the narrowest client or process setting that addresses the diagnosed issue. Use an approved TUN configuration when needed and account for its effect on the rest of the host. [gRPC-Go proxy support](https://github.com/grpc/grpc-go/blob/master/Documentation/proxy.md) · [gRPC C-core proxy support](https://grpc.github.io/grpc/core/md_doc_core_default_http_proxy_mapper.html) · [Mihomo TUN configuration](https://wiki.metacubex.one/en/config/inbound/tun/)
 
 ## Summary of Diagnostic Patterns
 
-Most network troubleshooting sessions follow this hierarchy:
-
-```
-                    Network Issue
-                        |
-            +-----------+-----------+
-            |                       |
-      Proxy Issue              Direct Issue
-      (60% in China)           (40%)
-            |                       |
-   +--------+--------+       +------+------+
-   |        |        |       |             |
- Clash   Env Var  Tool    DNS        Firewall/
- Down    Missing  Config  Failure     Routing
- (30%)   (20%)    (10%)   (20%)       (20%)
-```
-
-In Chinese developer environments, proxy-related issues account for ~60% of network troubleshooting sessions. The remaining 40% splits between DNS failures and routing/firewall issues.
+Use the original operation and execution context to isolate the first failing stage. Gather sanitized observations, apply one approved change, and verify the same stage in the affected client. The [network troubleshooting Skill](../skills/network-troubleshoot/SKILL.md) describes the workflow.

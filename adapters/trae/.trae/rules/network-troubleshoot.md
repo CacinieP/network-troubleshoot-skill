@@ -4,46 +4,14 @@ description: Network troubleshooting — systematic diagnosis and resolution for
 globs:
 ---
 
-# Network Troubleshooting
+# Network troubleshooting
 
-When detecting network errors in commands or code, apply systematic diagnosis.
+Use this workflow when the user reports timeouts, connection or name-resolution failures, proxy or certificate errors, or registry and remote access problems.
 
-## Error Classification
+1. **Start with the failing process.** Capture the command, error category, target, and timing from the same machine, shell, container, or remote context. Use the original target and a read-only probe. Set a connection and total deadline. Keep exit status, HTTP status, and proxy CONNECT status separate.
+2. **Keep diagnostics private.** Return redacted summaries. Check whether settings exist without printing values. Do not collect raw environment dumps, command lines, config files, headers, cookies, URLs with credentials, or trace logs in agent output.
+3. **Localize the failure.** Check the resolver the process actually uses and the relevant A/AAAA results. Compare configured proxy paths only when allowed and account for `NO_PROXY`. Check certificate validity, hostname, and the client's trust store. An ICMP failure or a successful request to a different service is weak evidence.
+4. **Match the fix to the client.** Check the actual package registry, Git transport, or Docker context. Keep lockfiles intact. Use the approved CA bundle or repair the certificate chain. Keep TLS verification enabled. Propose the smallest scoped fix and obtain approval before changing settings, installing packages, pulling images, or replaying a state-changing request.
+5. **Verify in the original context.** Repeat a safe equivalent check or the approved original operation. Report the observed result, remaining uncertainty, and any rollback steps.
 
-- ECONNREFUSED / Connection refused → Service not running, wrong port, firewall rejecting
-- ECONNRESET / Connection reset → Firewall reset, server crash, keepalive timeout
-- ETIMEDOUT / Timeout → Network unreachable, firewall drop, DNS timeout
-- ENOTFOUND / ERR_NAME_NOT_RESOLVED → DNS resolution failure
-- Proxy connection failed → Proxy not running or misconfigured
-- SSL/TLS certificate errors → Certificate chain, expiry, CA trust
-- HTTP 403/407 → Auth or proxy credentials issue
-- HTTP 502/503/504 → Server-side issue, retry
-
-## Diagnostic Flow
-
-### Step 1: Identify Category
-Match the error message to a category above.
-
-### Step 2: Run Diagnostics
-
-**Connectivity**: `ping <host>`, `nc -zv <host> <port>`, `curl -v telnet://<host>:<port>`
-**DNS**: `nslookup <host>`, `nslookup <host> 8.8.8.8`
-**Proxy**: `echo $HTTP_PROXY $HTTPS_PROXY`, `curl -x http://127.0.0.1:7890 https://www.google.com`
-**SSL**: `openssl s_client -connect <host>:443 -showcerts`
-**HTTP**: `curl -vvv https://<host>`
-
-### Step 3: Apply Fix
-
-| Finding | Fix |
-|---|---|
-| No internet | Check cable/WiFi, restart router |
-| DNS fails | Change DNS to 8.8.8.8, flush cache |
-| Proxy down | Start Clash/V2Ray, verify port listening |
-| npm timeout | `npm config set registry https://registry.npmmirror.com` |
-| pip timeout | `pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple` |
-| git fails | `git config --global http.proxy http://127.0.0.1:7890` |
-| SSL cert error | Check cert chain, update CA bundle |
-| docker pull fails | Add mirror to daemon.json |
-
-### Step 4: Verify
-Re-run the failing command to confirm the fix works.
+See the [Agent Skill and platform guide](https://github.com/CacinieP/network-troubleshoot-skill#readme) for commands and platform-specific details.

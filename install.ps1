@@ -1,132 +1,141 @@
-# Network Troubleshoot Skill — One-click installer (PowerShell)
-# Usage: irm https://raw.githubusercontent.com/CacinieP/network-troubleshoot-skill/main/install.ps1 | iex
-# Or:   .\install.ps1 -Agent cursor
+# Usage: .\install.ps1 -Agent codex
+# From a URL: & ([scriptblock]::Create((Invoke-RestMethod $url))) -Agent codex
+# Set NETWORK_TROUBLESHOOT_REF to select the GitHub tag, branch, or commit to install.
 
 param(
-    [Parameter(Position=0)]
+    [Parameter(Position = 0)]
     [string]$Agent = ""
 )
 
-$Repo = "https://raw.githubusercontent.com/CacinieP/network-troubleshoot-skill/main"
+function Show-InstallHelp {
+    @'
+Usage: .\install.ps1 -Agent <agent>
 
-function Download($Source, $Dest) {
-    try {
-        Invoke-WebRequest -Uri "$Repo/$Source" -OutFile $Dest -ErrorAction Stop
-        Write-Host "[OK] Installed to $Dest" -ForegroundColor Green
-    } catch {
-        Write-Host "[FAIL] Could not download $Source" -ForegroundColor Red
-    }
-}
-
-function Show-Help {
-    Write-Host ""
-    Write-Host "Available agents:" -ForegroundColor Cyan
-    Write-Host "  claude-code   Claude Code CLI / Desktop"
-    Write-Host "  cursor        Cursor IDE"
-    Write-Host "  copilot       GitHub Copilot"
-    Write-Host "  windsurf      Windsurf IDE"
-    Write-Host "  cline         Cline (VS Code extension)"
-    Write-Host "  codex         OpenAI Codex CLI"
-    Write-Host "  continue      Continue.dev"
-    Write-Host "  aider         Aider"
-    Write-Host "  kiro          Kiro IDE (Amazon)"
-    Write-Host "  trae          Trae IDE (ByteDance)"
-    Write-Host "  codebuddy     CodeBuddy (Tencent)"
-    Write-Host "  opencode      OpenCode"
-    Write-Host "  augment       Augment Code"
-    Write-Host "  gemini        Gemini CLI"
-    Write-Host "  cody          Sourcegraph Cody"
-    Write-Host "  amazon-q      Amazon Q Developer"
-    Write-Host "  generic       Any other agent (plain markdown)"
-    Write-Host ""
-    Write-Host "Usage:"
-    Write-Host "  irm https://raw.githubusercontent.com/.../install.ps1 | iex" -ForegroundColor Yellow
-    Write-Host "  Then enter agent name when prompted" -ForegroundColor Yellow
-    Write-Host ""
-    Write-Host "  Or: .\install.ps1 -Agent cursor" -ForegroundColor Yellow
+Native skills: augment, claude-code, cline, codebuddy, codex, continue, copilot, cursor, gemini, hermes, kiro, opencode, trae, windsurf
+Markdown and rules: aider, amazon-q, cody, generic
+Use -Agent list to show these options.
+Set NETWORK_TROUBLESHOOT_REF to a tag, branch, or commit (default: main).
+'@ | Write-Host
 }
 
 if (-not $Agent) {
-    Write-Host ""
-    Write-Host "  network-troubleshoot-skill installer" -ForegroundColor Cyan
-    Write-Host ""
     $Agent = Read-Host "Enter agent name (or 'list' to see all)"
 }
 
-switch ($Agent.ToLower()) {
-    "claude-code" {
-        $dest = "$env:USERPROFILE\.claude\skills\network-troubleshoot"
-        New-Item -ItemType Directory -Path $dest -Force | Out-Null
-        Download "skills/network-troubleshoot/SKILL.md" "$dest\SKILL.md"
-        Write-Host "Restart Claude Code to activate." -ForegroundColor Yellow
+$skill = 'network-troubleshoot/SKILL.md'
+$source = "skills/$skill"
+switch -Regex ($Agent) {
+    '^cline$' {
+        $destination = ".cline/skills/$skill"
     }
-    "cursor" {
-        New-Item -ItemType Directory -Path ".cursor\rules" -Force | Out-Null
-        Download "adapters/cursor/network-troubleshoot.mdc" ".cursor\rules\network-troubleshoot.mdc"
+    '^(augment|codex|copilot|github|cursor|gemini|opencode)$' {
+        $destination = ".agents/skills/$skill"
     }
-    "copilot" {
-        New-Item -ItemType Directory -Path ".github" -Force | Out-Null
-        Download "adapters/github-copilot/copilot-instructions.md" ".github\copilot-instructions.md"
+    '^(claude-code|claude)$' {
+        $claudeDirectory = $env:CLAUDE_CONFIG_DIR
+        if (-not $claudeDirectory) {
+            $claudeDirectory = Join-Path $HOME '.claude'
+        }
+        $destination = Join-Path $claudeDirectory "skills/$skill"
     }
-    "windsurf" {
-        Download "adapters/windsurf/.windsurfrules" ".windsurfrules"
+    '^codebuddy$' {
+        $destination = ".codebuddy/skills/$skill"
     }
-    "cline" {
-        Download "adapters/cline/.clinerules" ".clinerules"
+    '^continue$' {
+        $destination = ".claude/skills/$skill"
     }
-    "codex" {
-        Download "adapters/codex/network-troubleshoot.md" "network-troubleshoot-agent.md"
-        Write-Host "Use with: codex --agent network-troubleshoot-agent.md" -ForegroundColor Yellow
+    '^hermes$' {
+        $hermesDirectory = $env:HERMES_HOME
+        if (-not $hermesDirectory) {
+            $hermesDirectory = Join-Path $HOME '.hermes'
+        }
+        $destination = Join-Path $hermesDirectory "skills/$skill"
     }
-    "continue" {
-        New-Item -ItemType Directory -Path ".continue\rules" -Force | Out-Null
-        Download "adapters/continue/rules/network-troubleshoot.md" ".continue\rules\network-troubleshoot.md"
+    '^kiro$' {
+        $destination = ".kiro/skills/$skill"
     }
-    "aider" {
-        Download "adapters/aider/CONVENTIONS-network.md" "CONVENTIONS-network.md"
-        Write-Host "Add to .aider.conf.yml:  read: [CONVENTIONS-network.md]" -ForegroundColor Yellow
+    '^trae$' {
+        $destination = ".trae/skills/$skill"
     }
-    "kiro" {
-        New-Item -ItemType Directory -Path ".kiro\steering" -Force | Out-Null
-        Download "adapters/kiro/steering/network-troubleshoot.md" ".kiro\steering\network-troubleshoot.md"
+    '^windsurf$' {
+        $destination = ".windsurf/skills/$skill"
     }
-    "trae" {
-        New-Item -ItemType Directory -Path ".trae\rules" -Force | Out-Null
-        Download "adapters/trae/.trae/rules/network-troubleshoot.md" ".trae\rules\network-troubleshoot.md"
+    '^aider$' {
+        $destination = 'CONVENTIONS-network.md'
+        $source = "adapters/aider/$destination"
     }
-    "codebuddy" {
-        New-Item -ItemType Directory -Path ".codebuddy\rules\network-troubleshoot" -Force | Out-Null
-        Download "adapters/codebuddy/.codebuddy/rules/network-troubleshoot/RULE.mdc" ".codebuddy\rules\network-troubleshoot\RULE.mdc"
+    '^(amazon-q|amazonq)$' {
+        $destination = '.amazonq/rules/network-troubleshoot.md'
+        $source = "adapters/amazon-q/$destination"
     }
-    "opencode" {
-        Download "adapters/opencode/AGENTS.md" "AGENTS.md"
+    '^cody$' {
+        $destination = '.cody.md'
+        $source = "adapters/cody/$destination"
     }
-    "augment" {
-        Download "adapters/augment/.augment-rules" ".augment-rules"
+    '^(generic|other)$' {
+        $destination = 'network-troubleshoot.md'
+        $source = "adapters/generic/$destination"
     }
-    "gemini" {
-        Download "adapters/gemini/GEMINI.md" "GEMINI.md"
-    }
-    "cody" {
-        Download "adapters/cody/.cody.md" ".cody.md"
-    }
-    "amazon-q" {
-        New-Item -ItemType Directory -Path ".amazonq\rules" -Force | Out-Null
-        Download "adapters/amazon-q/.amazonq/rules/network-troubleshoot.md" ".amazonq\rules\network-troubleshoot.md"
-    }
-    "hermes" {
-        Download "adapters/hermes/network-troubleshoot.md" "network-troubleshoot.md"
-    }
-    "generic" {
-        Download "adapters/generic/network-troubleshoot.md" "network-troubleshoot.md"
-    }
-    "list" { Show-Help; return }
-    default {
-        Write-Host "[FAIL] Unknown agent: $Agent" -ForegroundColor Red
-        Show-Help
+    '^(list|--list|-l|help|--help|-h)$' {
+        Show-InstallHelp
         return
+    }
+    default {
+        Show-InstallHelp
+        throw "Unknown agent: $Agent"
     }
 }
 
-Write-Host ""
-Write-Host "[DONE] Your AI coding agent now has network debugging superpowers." -ForegroundColor Green
+$ref = $env:NETWORK_TROUBLESHOOT_REF
+if (-not $ref) {
+    $ref = 'main'
+}
+if ($ref -cnotmatch '\A[a-zA-Z0-9_.-]+(/[a-zA-Z0-9_.-]+)*\z' -or $ref.Contains('..') -or "/$ref/".Contains('/./')) {
+    throw 'NETWORK_TROUBLESHOOT_REF must be a Git tag, branch, or commit.'
+}
+
+$target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($destination)
+$directory = [IO.Path]::GetDirectoryName($target)
+[IO.Directory]::CreateDirectory($directory) | Out-Null
+$staged = Join-Path $directory ".network-troubleshoot.$([guid]::NewGuid().ToString('N')).tmp"
+$url = "https://raw.githubusercontent.com/CacinieP/network-troubleshoot-skill/$ref/$source"
+
+try {
+    try {
+        Invoke-WebRequest -Uri $url -OutFile $staged -TimeoutSec 60 -UseBasicParsing -ErrorAction Stop
+    } catch {
+        throw "Could not download $source at ${ref}: $($_.Exception.Message)"
+    }
+    if (-not [IO.File]::Exists($staged) -or [IO.FileInfo]::new($staged).Length -eq 0) {
+        throw "Downloaded $source at $ref was empty."
+    }
+
+    # Move within the same directory. File.Move fails if the destination exists.
+    $status = 'Installed'
+    try {
+        [IO.File]::Move($staged, $target)
+    } catch {
+        $existing = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+        if (-not $existing) {
+            throw
+        }
+        $conflict = "$destination already exists. Review or move it before installing a different copy."
+        if ($existing.PSIsContainer -or ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw $conflict
+        }
+        $stagedHash = (Get-FileHash -LiteralPath $staged -ErrorAction Stop).Hash
+        $existingHash = (Get-FileHash -LiteralPath $target -ErrorAction Stop).Hash
+        if ($stagedHash -ne $existingHash) {
+            throw $conflict
+        }
+        $status = 'Already installed'
+    }
+    Write-Host "$status $destination"
+
+    switch -Regex ($Agent) {
+        '^aider$' { Write-Host 'To load this file, add it to the read list in .aider.conf.yml.' }
+        '^(generic|other)$' { Write-Host 'Load this Markdown file using the instruction settings for your agent.' }
+    }
+} finally {
+    Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
+}

@@ -1,81 +1,12 @@
 # Contributing to network-troubleshoot-skill
 
-Thanks for your interest! Contributions of all sizes are welcome.
+Update [`skills/network-troubleshoot/SKILL.md`](skills/network-troubleshoot/SKILL.md) when changing the main workflow. Keep it self-contained so an agent can use it from its installed skill directory. Put detailed platform examples in the [reference guide](docs/TROUBLESHOOTING_GUIDE.md) and ground behavior in the relevant tool's documentation.
 
-## Quick Ways to Contribute
+For a new installer target, add the supported skill or instruction-file path to both installers and list it in both READMEs. For compatibility adapters, keep the common workflow in [`adapters/generic/network-troubleshoot.md`](adapters/generic/network-troubleshoot.md) aligned with the other adapter files. Keep platform-specific metadata, such as rule frontmatter, with its adapter.
 
-### Add a New Agent Adapter
+Before submitting a PR, verify the following:
 
-Each agent lives in `adapters/<agent-name>/`. To add a new one:
-
-1. Create a directory under `adapters/` named after the agent
-2. Add the config file in the correct format (see existing adapters for reference)
-3. Include a brief comment at the top explaining which agent and config path it uses
-4. Update both `README.md` and `README_CN.md` tables
-
-### Add a New Error Pattern
-
-Edit `skills/network-troubleshoot/SKILL.md` (the primary skill file):
-
-1. Add the error to the classification table
-2. Add the diagnostic command if it's a new category
-3. Add the resolution to the fix table
-4. Update the relevant adapter files to keep them in sync
-
-### Improve Documentation
-
-- Fix typos or unclear instructions
-- Add platform-specific notes
-- Translate content
-- Add real-world examples to `docs/`
-
-## Adapter Template
-
-For a plain-markdown agent:
-
-```markdown
-# Network Troubleshooting
-
-When network errors occur, apply systematic diagnosis.
-
-## Error Classification
-- ECONNREFUSED → Connectivity issue
-- ETIMEDOUT → Routing/timeout issue
-- ENOTFOUND → DNS issue
-- SSL errors → Certificate issue
-
-## Diagnostic Commands
-Connectivity: `ping <host>`, `nc -zv <host> <port>`
-DNS: `nslookup <host>`, `nslookup <host> 8.8.8.8`
-...
-
-## Resolution
-| Finding | Fix |
-|---|---|
-| DNS fails | Switch to 8.8.8.8, flush cache |
-| ...
-```
-
-For an agent with YAML frontmatter (Cursor, Continue, Trae, CodeBuddy):
-
-```markdown
----
-description: Network troubleshooting — systematic diagnosis and resolution
-globs:
-alwaysApply: true
----
-
-# Network Troubleshooting
-(same content as above)
-```
-
-## PR Checklist
-
-- [ ] Adapter uses the correct file format and path for the target agent
-- [ ] Both README.md and README_CN.md are updated
-- [ ] Content is consistent with the primary skill in `skills/network-troubleshoot/SKILL.md`
-- [ ] `bash scripts/check-adapters.sh` passes (CI runs it; it verifies every adapter is dispatched by both installers)
-
-## Questions?
-
-Open an issue — happy to help you get started.
+- Default probes are read-only, scoped to the affected target, and produce redacted summaries.
+- Example fixes keep changes scoped and reversible, preserve TLS verification, and account for the client's version and execution context.
+- `bash scripts/check-adapters.sh` passes. If the install flow changes, run the installer smoke tests and verify the expected destination for the changed target.
+- The English and Chinese READMEs describe the same supported behavior.

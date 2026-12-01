@@ -1,45 +1,11 @@
-# Network Troubleshooting Instructions
+# Network troubleshooting
 
-When network errors are detected, follow this diagnostic workflow.
+Use this workflow when the user reports timeouts, connection or name-resolution failures, proxy or certificate errors, or registry and remote access problems.
 
-## Error Classification
+1. **Start with the failing process.** Capture the command, error category, target, and timing from the same machine, shell, container, or remote context. Use the original target and a read-only probe. Set a connection and total deadline. Keep exit status, HTTP status, and proxy CONNECT status separate.
+2. **Keep diagnostics private.** Return redacted summaries. Check whether settings exist without printing values. Do not collect raw environment dumps, command lines, config files, headers, cookies, URLs with credentials, or trace logs in agent output.
+3. **Localize the failure.** Check the resolver the process actually uses and the relevant A/AAAA results. Compare configured proxy paths only when allowed and account for `NO_PROXY`. Check certificate validity, hostname, and the client's trust store. An ICMP failure or a successful request to a different service is weak evidence.
+4. **Match the fix to the client.** Check the actual package registry, Git transport, or Docker context. Keep lockfiles intact. Use the approved CA bundle or repair the certificate chain. Keep TLS verification enabled. Propose the smallest scoped fix and obtain approval before changing settings, installing packages, pulling images, or replaying a state-changing request.
+5. **Verify in the original context.** Repeat a safe equivalent check or the approved original operation. Report the observed result, remaining uncertainty, and any rollback steps.
 
-| Error | Category |
-|---|---|
-| ECONNREFUSED, Connection refused | Connectivity |
-| ECONNRESET, Connection reset | Firewall |
-| ETIMEDOUT, Timeout | Routing |
-| ENOTFOUND, getaddrinfo ENOTFOUND | DNS |
-| proxy connection failed | Proxy |
-| CERT_HAS_EXPIRED, UNABLE_TO_VERIFY_LEAF_SIGNATURE | SSL/TLS |
-| HTTP 403, 407, 502, 503, 504 | HTTP/Server |
-
-## Diagnostic Commands
-
-**Connectivity**: `ping <host>`, `nc -zv <host> <port>`, `curl -v telnet://<host>:<port>`
-**DNS**: `nslookup <host>`, `nslookup <host> 8.8.8.8`, `dig <host>`
-**Proxy**: `echo $HTTP_PROXY $HTTPS_PROXY`, `curl -x http://127.0.0.1:7890 https://www.google.com`
-**SSL**: `openssl s_client -connect <host>:443 -showcerts </dev/null`
-**HTTP**: `curl -vvv -o /dev/null -w "%{http_code}" https://<host>/<path>`
-**Package Managers**: `npm config list`, `pip config list`, `git config --list | grep proxy`
-
-## Resolution Matrix
-
-| Finding | Fix |
-|---|---|
-| No internet | Check cable/WiFi, restart router |
-| DNS fails | Change DNS to 8.8.8.8, flush cache |
-| Proxy port not listening | Start Clash/V2Ray/SSR |
-| Proxy works, target blocked | Switch proxy node |
-| SSL cert expired | Renew cert; dev: `NODE_TLS_REJECT_UNAUTHORIZED=0` |
-| SSL self-signed | Import CA to trust store |
-| HTTP 407 | Set proxy credentials |
-| HTTP 502/503/504 | Server issue, retry |
-| npm timeout | `npm config set registry https://registry.npmmirror.com` |
-| pip timeout | `pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple` |
-| git fails | `git config --global http.proxy http://127.0.0.1:7890` |
-| docker pull fails | Set `proxies` in `/etc/docker/daemon.json` or enable TUN mode; use a registry mirror only if your cloud provider documents one |
-
-## Verify
-
-Always re-run the failing command after applying a fix.
+See the [Agent Skill and platform guide](https://github.com/CacinieP/network-troubleshoot-skill#readme) for commands and platform-specific details.

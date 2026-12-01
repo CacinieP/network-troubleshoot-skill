@@ -4,125 +4,14 @@ globs: **/*
 alwaysApply: false
 ---
 
-# Network Troubleshoot
+# Network troubleshooting
 
-Use this rule as a concise decision guide for developer network failures. Keep diagnostics safe, target-scoped, and read-only. Do not turn this rule into an automated remediation toolkit.
+Use this workflow when the user reports timeouts, connection or name-resolution failures, proxy or certificate errors, or registry and remote access problems.
 
-## Safety Boundaries
+1. **Start with the failing process.** Capture the command, error category, target, and timing from the same machine, shell, container, or remote context. Use the original target and a read-only probe. Set a connection and total deadline. Keep exit status, HTTP status, and proxy CONNECT status separate.
+2. **Keep diagnostics private.** Return redacted summaries. Check whether settings exist without printing values. Do not collect raw environment dumps, command lines, config files, headers, cookies, URLs with credentials, or trace logs in agent output.
+3. **Localize the failure.** Check the resolver the process actually uses and the relevant A/AAAA results. Compare configured proxy paths only when allowed and account for `NO_PROXY`. Check certificate validity, hostname, and the client's trust store. An ICMP failure or a successful request to a different service is weak evidence.
+4. **Match the fix to the client.** Check the actual package registry, Git transport, or Docker context. Keep lockfiles intact. Use the approved CA bundle or repair the certificate chain. Keep TLS verification enabled. Propose the smallest scoped fix and obtain approval before changing settings, installing packages, pulling images, or replaying a state-changing request.
+5. **Verify in the original context.** Repeat a safe equivalent check or the approved original operation. Report the observed result, remaining uncertainty, and any rollback steps.
 
-- Prefer read-only diagnostics and trusted project-provided diagnostic scripts.
-- Use the failing host, URL, registry, or service as the default probe target.
-- Ask before probing unrelated external services.
-- Do not print proxy URLs, credentials, tokens, auth headers, package index URLs, registry hostnames, internal hosts, or raw config values.
-- Do not dump local config from npm, pnpm, yarn, pip, Git, Docker, shell, OS proxy, VPN, or certificate stores.
-- Do not disable, bypass, or skip TLS or certificate verification.
-- Do not change OS networking, DNS, proxy, package manager, Git, Docker, shell, VPN, or trust-store settings without explicit user approval for the exact action.
-
-## Workflow
-
-1. **Collect**: Capture the exact error, failing command, target host/URL/port, OS/shell, proxy/VPN context, and whether the failure affects one target or many.
-2. **Classify**: Match the symptom to the most likely category.
-3. **Diagnose**: Run only read-only checks scoped to the failing target.
-4. **Explain**: Interpret the output before suggesting any fix.
-5. **Advise**: Present remediation options as choices and wait for user approval before changing state.
-6. **Verify**: Re-run the original failing command or an equivalent target-scoped check.
-
-## Error Classification
-
-| Error Pattern | Likely Category |
-|---|---|
-| `ECONNREFUSED`, `ERR_CONNECTION_REFUSED`, `Connection refused` | Target service or port is not listening |
-| `ECONNRESET`, `socket hang up`, `Connection reset` | Connection dropped by target, proxy, firewall, or middlebox |
-| `ETIMEDOUT`, `ERR_CONNECTION_TIMED_OUT`, `timed out` | Routing, firewall, proxy, or target availability |
-| `ENOTFOUND`, `EAI_NONAME`, `ERR_NAME_NOT_RESOLVED`, `getaddrinfo` | DNS or hostname issue |
-| `ERR_PROXY_CONNECTION_FAILED`, proxy tunnel errors, HTTP `407` | Proxy configuration or proxy authentication |
-| `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, `CERT_HAS_EXPIRED`, `self signed`, `ERR_CERT_*` | TLS certificate or local trust issue |
-| HTTP `403` | Authorization, IP allowlist, CORS, or policy block |
-| HTTP `502`, `503`, `504` | Upstream service, gateway, CDN, or transient server issue |
-| `npm ERR! network`, package install timeout, `pip` timeout | Package registry, proxy, DNS, or network path issue |
-| `fatal: unable to access`, Git fetch/push timeout | Git remote, proxy, DNS, TLS, or network path issue |
-
-## Safe Target-Scoped Checks
-
-Choose the smallest relevant set. Explain what each command checks before running it.
-
-### Connectivity
-
-```bash
-ping -c 4 <target-host>          # Linux/macOS
-ping -n 4 <target-host>          # Windows
-curl -v telnet://<target-host>:<port> --connect-timeout 5
-```
-
-```powershell
-Test-NetConnection -ComputerName <target-host> -Port <port>
-```
-
-### DNS
-
-```bash
-nslookup <target-host>
-dig <target-host>                # Linux/macOS, if available
-```
-
-```powershell
-Resolve-DnsName <target-host>
-```
-
-### HTTP
-
-```bash
-curl -vvv -o /dev/null -w "HTTP %{http_code}\nTime: %{time_total}s\nDNS: %{time_namelookup}s\nConnect: %{time_connect}s\nTLS: %{time_appconnect}s\n" https://<target-host>/<path>
-curl -I https://<target-host>/<path>
-```
-
-### TLS
-
-```bash
-openssl s_client -connect <target-host>:443 -showcerts </dev/null
-echo | openssl s_client -connect <target-host>:443 2>/dev/null | openssl x509 -noout -dates
-```
-
-```powershell
-try {
-  $req = [Net.HttpWebRequest]::Create("https://<target-host>")
-  $req.Timeout = 5000
-  $resp = $req.GetResponse()
-  $cert = $req.ServicePoint.Certificate
-  "Cert subject: $($cert.Subject)"
-  "Cert expires: $($cert.GetExpirationDateString())"
-  $resp.Close()
-} catch {
-  "TLS/certificate error: $_"
-}
-```
-
-### Proxy And Package Managers
-
-For proxy, package manager, Git, Docker, and OS network configuration, avoid raw config reads. Report only whether relevant settings appear present when this can be checked without printing values. If the available command would print a URL, token, internal hostname, auth header, or full config value, do not run it.
-
-Only perform package registry probes when the failed operation already targeted that registry, or after the user approves that exact probe target.
-
-## User-Approved Remediation Options
-
-These are options to discuss with the user, not commands to run automatically.
-
-| Diagnosis | Safe Advice |
-|---|---|
-| Target service is not listening | Check whether the local or remote service is running and whether the expected port is correct. |
-| DNS lookup fails | Check the hostname, hosts-file expectations, DNS service status, or approved DNS changes. |
-| Proxy appears required or unavailable | Ask whether the user wants to start or adjust the proxy/VPN, then verify only the approved target. |
-| TLS certificate expired | Renew or replace the certificate, fix system time, install a trusted local development CA, or update the trust store. Do not bypass TLS verification. |
-| TLS unknown CA | Import the correct CA into the appropriate trust store after the user confirms the source and scope. |
-| HTTP `407` | Ask the user to confirm proxy authentication requirements before changing credentials or tool settings. |
-| HTTP `403` | Check authentication, API key scope, IP allowlist, CORS policy, or service policy. |
-| HTTP `502`/`503`/`504` | Treat as upstream or gateway instability; check status pages when approved and retry with backoff. |
-| Package install timeout | Discuss approved registry, proxy, or network-path options without printing or changing stored config values. |
-| Git network failure | Discuss approved remote URL, proxy, credential, TLS, or network-path options without changing global Git settings automatically. |
-| Docker pull failure | Discuss approved registry mirror, proxy, or daemon settings as a user-approved configuration change. |
-
-## Verification
-
-After any user-approved change, verify with the original failing command whenever possible. If a smaller check is needed, keep it scoped to the same failing host, URL, registry, or service.
-
-Always explain what each diagnostic result means before recommending the next step.
+See the [Agent Skill and platform guide](https://github.com/CacinieP/network-troubleshoot-skill#readme) for commands and platform-specific details.

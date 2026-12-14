@@ -30,6 +30,7 @@ jobs:
         run: |
           bash -n install.sh
           bash scripts/check-adapters.sh
+          bash scripts/check-ref-validation.sh
       - name: ShellCheck
         if: runner.os == 'Linux'
         shell: bash
@@ -38,7 +39,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y shellcheck
           fi
-          shellcheck install.sh scripts/check-adapters.sh
+          shellcheck install.sh scripts/check-adapters.sh scripts/check-ref-validation.sh
 
   powershell-install:
     runs-on: windows-latest

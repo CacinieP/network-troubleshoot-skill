@@ -8,5 +8,6 @@ Before submitting a PR, verify the following:
 
 - Default probes are read-only, scoped to the affected target, and produce redacted summaries.
 - Example fixes keep changes scoped and reversible, preserve TLS verification, and account for the client's version and execution context.
+- `bash scripts/check-ref-validation.sh` passes. It pins the 13 ref values `install.sh` must refuse (dot segments, structural URL damage, encoding, and URL syntax) plus three that must install.
 - `bash scripts/check-adapters.sh` passes. If the install flow changes, run the installer smoke tests and verify the expected destination for the changed target.
 - The English and Chinese READMEs describe the same supported behavior.
